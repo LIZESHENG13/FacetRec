@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "facerec"
+version = "0.1.0"
+description = "Competitive preference facets for sequential recommendation"
+requires-python = ">=3.10"
+dependencies = ["numpy", "torch>=2.5"]
+
+[project.scripts]
+facerec-train = "facerec.train:main"
+facerec-train-catalog = "facerec.train_catalog:main"
+facerec-verify = "facerec.verify:main"
+
+[tool.setuptools.packages.find]
+include = ["facerec*"]
