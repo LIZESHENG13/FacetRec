@@ -1,4 +1,4 @@
-"""Inference-only execution of a trained FaceRec checkpoint, without retraining."""
+"""Inference-only execution of a trained FacetRec checkpoint, without retraining."""
 
 import torch
 from torch import nn
@@ -17,7 +17,7 @@ class FacetInference(nn.Module):
     def __init__(self, model):
         super().__init__()
         if model.steps != 1 or not model.mask_encoder_padding:
-            raise ValueError("This inference path requires the one-step masked FaceRec model")
+            raise ValueError("This inference path requires the one-step masked FacetRec model")
         self.encoder = model.encoder
         self.interval = model.interval
         self.recency = model.recency

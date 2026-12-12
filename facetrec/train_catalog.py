@@ -1,4 +1,4 @@
-"""From-scratch review controls with the matched training protocol."""
+"""Train FacetRec and its matched experimental controls."""
 
 import argparse
 import hashlib
@@ -14,6 +14,7 @@ import torch
 from torch.nn import functional as F
 
 from .controls import VARIANTS, build_control
+from .losses import chunked_ce, facet_sce
 from .data import load_data
 from .data import packed_prefix_sets, prefix_sets
 from .encoder import build_history_encoder
@@ -44,6 +45,11 @@ def main():
     parser.add_argument("--epochs", type=int, default=100)
     parser.add_argument("--batch-size", type=int, default=512)
     parser.add_argument("--eval-batch-size", type=int, default=512)
+    parser.add_argument("--objective", choices=("exact", "sce"), default="exact")
+    parser.add_argument("--train-prefix-budget", type=int)
+    parser.add_argument("--eval-user-budget", type=int)
+    parser.add_argument("--catalog-chunk", type=int, default=4096)
+    parser.add_argument("--sce-items", type=int, default=1024)
     parser.add_argument("--window", type=int, help="History truncation only; identical train/validation/test targets")
     parser.add_argument("--smoke", action="store_true")
     args = parser.parse_args()
@@ -68,6 +74,12 @@ def main():
     packed = training_prefixes * (4 * longest + 8 * min(longest, window)) > 2**30
     data = (packed_prefix_sets(sequences, window, device) if packed
             else prefix_sets(sequences, window, device))
+    if args.eval_user_budget:
+        selection = np.random.RandomState(2026)
+        for split in ("validation", "test"):
+            if len(data[split]) > args.eval_user_budget:
+                indices = np.sort(selection.choice(len(data[split]), args.eval_user_budget, replace=False))
+                data[split] = data[split].select(torch.as_tensor(indices, device=device))
     encoder = build_history_encoder(count, window, 64, 2, matched=True)
     model = build_control(encoder, args.variant).to(device)
     trainable = [parameter for parameter in model.parameters() if parameter.requires_grad]
@@ -80,6 +92,10 @@ def main():
                   native_max_len=native_window, item_count=count,
                   encoder_causal=args.variant.startswith("causal-"),
                   temporal_input="event positions only; no timestamps",
+                  catalog_objective=args.objective, exact_catalog_chunk=args.catalog_chunk,
+                  sce_buckets=32, sce_users_per_bucket=32, sce_items_per_bucket=args.sce_items,
+                  train_prefix_budget=args.train_prefix_budget, eval_user_budget=args.eval_user_budget,
+                  eval_user_selection="fixed numpy seed 2026, without replacement, independent of outcomes",
                   lr=0.0005, batch_size=args.batch_size, eval_batch_size=args.eval_batch_size,
                   epoch_limit=args.epochs, eval_every=4, patience=6, weight_decay=0.,
                   dropout=0.4, max_len=window, gradient_clip=1.,
@@ -121,15 +137,20 @@ def main():
             break
         model.train()
         order = torch.randperm(len(train), device=device, generator=permutation)
+        if args.train_prefix_budget:
+            order = order[:args.train_prefix_budget]
         total = torch.zeros((), device=device)
         examples = 0
         for index, indices in enumerate(order.split(args.batch_size)):
             if args.smoke and index >= 2:
                 break
             batch = train.select(indices)
-            loss = F.cross_entropy(model.logits(model(batch.items, batch.seen)), batch.targets)
+            states = model(batch.items, batch.seen)
+            catalog = model.encoder.get_all_item_emb()
+            loss = (chunked_ce(states, catalog, batch.targets, args.catalog_chunk) if args.objective == "exact"
+                    else facet_sce(states, catalog, batch.targets, bucket_items=args.sce_items))
             if not torch.isfinite(loss):
-                raise RuntimeError("Nonfinite review-control loss")
+                raise RuntimeError("Nonfinite training loss")
             optimizer.zero_grad(set_to_none=True)
             loss.backward()
             torch.nn.utils.clip_grad_norm_(trainable, 1.)

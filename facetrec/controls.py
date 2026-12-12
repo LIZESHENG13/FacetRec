@@ -1,4 +1,4 @@
-"""Matched, from-scratch controls requested in the FaceRec review audit.
+"""Matched controls for FacetRec component and sensitivity experiments.
 
 Temporal controls use event age, because the shared input contains item IDs,
 not elapsed timestamps. They are not reproductions of the CTA model.
@@ -8,7 +8,7 @@ import torch
 from torch import nn
 
 from .ablations import FacetAblation, VARIANTS as COMPONENT_ABLATIONS
-from .sensitivity import GeneralFacetReadout
+from .sensitivity import GeneralFacetReadout, SENSITIVITY_VARIANTS
 from .encoder import EncoderLayer
 from .model import RecurrentReadout
 
@@ -106,6 +106,7 @@ class ContextKernels(ContextRecency):
 
 VARIANTS = {
     **COMPONENT_ABLATIONS,
+    **SENSITIVITY_VARIANTS,
     "facet-count-4": GeneralFacetReadout,
     "facet-count-8": GeneralFacetReadout,
     "full": FacetAblation,

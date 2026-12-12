@@ -151,10 +151,14 @@ class RecurrentEncoderReadout(RecurrentReadout):
         return self.update_query(query, weights.softmax(-1), values, *dropout).squeeze(1)
 
 
-class MultiQueryEncoderReadout(RecurrentEncoderReadout):
+class FacetRec(RecurrentEncoderReadout):
     """Read with separate recent and aggregate queries in the final Transformer layer."""
 
     compete_for_history = True
+
+    def __init__(self, encoder, steps=1, *, dropout=0.0, heads=2, mask_encoder_padding=True):
+        super().__init__(encoder, steps, dropout=dropout, heads=heads,
+                         mask_encoder_padding=mask_encoder_padding)
 
     def init_readout(self, width, dropout):
         super().init_readout(width, dropout)

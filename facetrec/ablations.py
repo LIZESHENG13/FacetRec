@@ -1,9 +1,9 @@
-"""Component replacements for FaceRec."""
+"""Component replacements for FacetRec."""
 
-from .model import MultiQueryEncoderReadout
+from .model import FacetRec
 
 
-class FacetAblation(MultiQueryEncoderReadout):
+class FacetAblation(FacetRec):
     fusion = "logsumexp"
     shared_anchor = False
     learned_recency = True
